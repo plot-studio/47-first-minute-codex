@@ -1,7 +1,7 @@
 """Проверка минуты. Слово «готово» говорит эта программа, а не автор.
 
     python src/proverka.py listy a video.mp4   новая версия ролика a или b: разложить на кадры и измерить
-    python src/proverka.py itog                «ГОТОВО» или список недоделок
+    python src/proverka.py itog a              «ГОТОВО» или список недоделок для вида a; без буквы — для обоих
 
 Нужны ffmpeg и ffprobe в PATH, пакеты numpy и pillow.
 """
@@ -13,6 +13,15 @@ sys.stdout.reconfigure(encoding="utf-8")
 KOREN = Path(__file__).resolve().parents[1]; KADRY = KOREN / "materials/_large/kadry"; VYPUSK = KOREN / "release"
 DLINA, VERSIY = 71.74, 3
 W, H = 320, 180
+
+
+def zvuk(f):
+    """Насколько дорожка совпадает с голосом, сдвиг в секундах и во сколько раз громче голоса звучит место, где должно быть «дзынь»."""
+    def ogib(x): r = np.frombuffer(sp.run(["ffmpeg", "-v", "error", "-i", str(x), "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True).stdout, np.float32); n = len(r) // 80; return np.sqrt((r[:n * 80].reshape(n, 80) ** 2).mean(1)) if n else np.zeros(1)
+    a, b = ogib(f), ogib(KOREN / "materials/zvuk/golos.flac"); n = min(len(a), len(b))
+    if n < 1000 or a.std() == 0: return 0.0, 0.0, 0.0
+    k = {s: np.corrcoef(a[max(0, s):n + min(0, s)], b[max(0, -s):n - max(0, s)])[0, 1] for s in range(-50, 51)}; s = max(k, key=k.get); g = np.percentile(a, 90) or 1
+    return round(float(k[s]), 2), s / 100, round(float(a[7060:7174].max(initial=0) / g), 2)
 
 
 def zamer(f):
@@ -31,7 +40,8 @@ def zamer(f):
     gr = sklejki + [len(kadry)]; plany = np.diff(gr) / fps; vyal = [[round(a / fps, 2), round((b - a) / fps, 2)] for a, b in zip(gr, gr[1:]) if (b - a) / fps > 4.2 and np.median([(np.abs(x - y) > 7).mean() for x, y in zip(m8[a // sh + 2:b // sh], m8[a // sh + 1:])]) < .15]
     ln = sp.run(["ffmpeg", "-hide_banner", "-i", str(f), "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="ignore").stderr
     lufs = re.search(r'"input_i" : "(-?[\d.]+)', ln); pik = re.search(r'"input_tp" : "(-?[\d.]+)', ln)
-    z = dict(dlina=round(len(kadry) / fps, 2), razmer=[v["width"], v["height"]], fps=round(fps, 2), planov=len(plany), sredniy_plan=round(float(plany.mean()), 2), dlinnyy_plan=round(float(plany.max()), 2), dlinnyy_plan_s=round(sklejki[int(plany.argmax())] / fps, 2),
+    sovp, sdvig, dzyn = zvuk(f)
+    z = dict(golos=sovp, sdvig=sdvig, dzyn=dzyn, dlina=round(len(kadry) / fps, 2), razmer=[v["width"], v["height"]], fps=round(fps, 2), planov=len(plany), sredniy_plan=round(float(plany.mean()), 2), dlinnyy_plan=round(float(plany.max()), 2), dlinnyy_plan_s=round(sklejki[int(plany.argmax())] / fps, 2),
              nepodvizhnyh_kadrov=round(float(mert.mean()) * 100, 1), zamerlo_s=round(dl / fps, 2), zamerlo_gde=round(nach / fps, 2), zhizn=round(zhizn, 1), vyalye_plany=vyal, lufs=float(lufs[1]) if lufs else None, pik=float(pik[1]) if pik else None)
     return z, kadry, sklejki, fps
 
@@ -40,7 +50,10 @@ def pretenzii(z):
     r = []
     if abs(z["dlina"] - DLINA) > .4: r.append(f"длина {z['dlina']} с, нужно {DLINA}")
     if z["razmer"][0] < 1920 or z["razmer"][1] < 1080: r.append(f"размер {z['razmer']}, нужно от 1920×1080")
-    if not 23.9 <= z["fps"] <= 60.1: r.append(f"частота {z['fps']}")
+    if not 23.9 <= z["fps"] <= 30.1: r.append(f"частота {z['fps']}, нужно 24–30")
+    if z["golos"] < .6: r.append("голос не тот или его глушат звуки: дорожка не совпадает с materials/zvuk/golos.flac")
+    elif abs(z["sdvig"]) > .06: r.append(f"голос сдвинут на {z['sdvig']} с")
+    if z["dzyn"] < .2: r.append("не слышно «дзынь» около 70,8 с")
     if z["dlinnyy_plan"] > 9: r.append(f"план {z['dlinnyy_plan']} с на {z['dlinnyy_plan_s']} с, нужно не длиннее 9")
     r += [f"план {d} с на {t} с почти стоит: длиннее 4,2 с можно, только если камера открывает новое" for t, d in z["vyalye_plany"]]
     if z["zhizn"] < 8: r.append(f"от кадра к кадру меняется {z['zhizn']} % картинки, нужно от 8, у образца 10,4. Добавь действие героев, а не дрожь камеры")
@@ -70,11 +83,12 @@ def listy(kto, f):
     print(d); print(json.dumps({q: w for q, w in z.items() if q not in ("sha", "pretenzii")}, ensure_ascii=False)); print("\n".join("! " + p for p in z["pretenzii"]) or "замеры чистые")
 
 
-def itog():
-    bed = []
-    for kto in "ab":
+def itog(vidy="ab"):
+    bed = [] if (KOREN / "docs/plans/ponyal.md").exists() else ["нет docs/plans/ponyal.md: восемь строк о том, что снимаешь"]
+    for kto in vidy:
         vv = sorted((KADRY / kto).glob("v*"), key=lambda p: int(p.name[1:])); f = next(iter(sorted(VYPUSK.glob(f"v*/first-minute-{kto}.mp4"), reverse=True)), None)
         if not f: bed.append(f"{kto}: нет release/v…/first-minute-{kto}.mp4"); continue
+        bed += [f"{kto}: рядом с роликом нет {n}" for n in (f"cover-{kto}.jpg", "otchet.md") if not (f.parent / n).exists()]
         if len(vv) < VERSIY: bed.append(f"{kto}: версий {len(vv)}, нужно не меньше {VERSIY}")
         if not vv: continue
         z = json.loads((vv[-1] / "zamer.json").read_text(encoding="utf-8"))
@@ -94,5 +108,5 @@ def itog():
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["listy"] and len(a) == 3 and a[1] in ("a", "b"): listy(a[1], a[2])
-    elif a == ["itog"]: itog()
+    elif a[:1] == ["itog"] and a[1:] in ([], ["a"], ["b"]): itog(*a[1:])
     else: print(__doc__); sys.exit(2)
