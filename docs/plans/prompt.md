@@ -1,6 +1,6 @@
 # Запуск
 
-1. Распаковать `first-minute.zip` и открыть папку `first-minute` в Codex как проект. Архив, прикреплённый к чату, не подойдёт.
+1. `git clone https://github.com/plot-studio/47-first-minute-codex.git`, вход не нужен. Открыть скачанную папку в Codex как проект.
 2. Settings → General → **Persistent mode** и **Prevent sleep while running**.
 3. Новый чат, самая сильная модель, кнопка **∞** рядом с ползунком.
 4. Разрешения — **Auto-review**.
