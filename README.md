@@ -1,6 +1,6 @@
 # Мультфильм про собаку-тренера: первая минута
 
-Начало фильма **What If Your DOG Secretly Trained You for 10 YEARS?** в стиле канала Histoire TOI, готовое к публикации.
+Начало фильма **What If Your DOG Secretly Weighed 1,000 POUNDS?** в стиле канала Histoire TOI, готовое к публикации.
 
 **Статус:** задание готово 27.12.2026.
 
@@ -11,7 +11,7 @@
 | `AGENTS.md` | задание целиком |
 | `docs/brief/minuta.md` | сюжет, реплики, чувства |
 | `docs/brief/plany.md` | 39 планов: камера, действие, свет, звук |
-| `docs/brief/ves-film-en.md` | весь сценарий |
+| [весь сценарий](https://github.com/plot-studio/49-story-factory/blob/main/docs/brief/film/film-en.md), [название и обложка](https://github.com/plot-studio/49-story-factory/blob/main/docs/brief/film/upakovka.md) | лежат в репозитории 49, единственные действующие |
 | `docs/design/stil.md` | как устроен кадр, герои, игра |
 | `docs/research/metod-toi.md` | как снимает Histoire TOI |
 | `materials/zvuk/` | готовый голос и время каждого слова |
