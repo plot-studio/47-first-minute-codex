@@ -23,14 +23,16 @@ def zamer(f):
     g = [k.mean(2) for k in kadry]; d = np.array([0] + [np.abs(x - y).mean() for x, y in zip(g[1:], g)]); dolya = np.array([1] + [(np.abs(x - y) > 5).mean() for x, y in zip(g[1:], g)])
     sklejki = [0] + [i for i in range(2, len(d) - 2) if d[i] > 11 and d[i] > 2.6 * max(np.median(d[max(1, i-5):i]), np.median(d[i+1:i+6]), .8)]
     sklejki = [s for i, s in enumerate(sklejki) if i == 0 or s - sklejki[i-1] > fps * .2]
+    sh = max(1, round(fps * .08)); m8 = [np.asarray(Image.fromarray(x).convert("L").resize((96, 54), Image.BOX), np.int16) for x in kadry[::sh]]; rez = {-(-s // sh) for s in sklejki}; zhizn = float(np.median([(np.abs(x - y) > 7).mean() for i, (x, y) in enumerate(zip(m8[1:], m8), 1) if i not in rez])) * 100
     mert = dolya < .0015; dl = nach = tek = 0
     for i, m in enumerate(mert):
         tek = tek + 1 if m else 0
         if tek > dl: dl, nach = tek, i - tek + 1
-    plany = np.diff(sklejki + [len(kadry)]) / fps; ln = sp.run(["ffmpeg", "-hide_banner", "-i", str(f), "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="ignore").stderr
+    gr = sklejki + [len(kadry)]; plany = np.diff(gr) / fps; vyal = [[round(a / fps, 2), round((b - a) / fps, 2)] for a, b in zip(gr, gr[1:]) if (b - a) / fps > 4.2 and np.median([(np.abs(x - y) > 7).mean() for x, y in zip(m8[a // sh + 2:b // sh], m8[a // sh + 1:])]) < .15]
+    ln = sp.run(["ffmpeg", "-hide_banner", "-i", str(f), "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="ignore").stderr
     lufs = re.search(r'"input_i" : "(-?[\d.]+)', ln); pik = re.search(r'"input_tp" : "(-?[\d.]+)', ln)
     z = dict(dlina=round(len(kadry) / fps, 2), razmer=[v["width"], v["height"]], fps=round(fps, 2), planov=len(plany), sredniy_plan=round(float(plany.mean()), 2), dlinnyy_plan=round(float(plany.max()), 2), dlinnyy_plan_s=round(sklejki[int(plany.argmax())] / fps, 2),
-             nepodvizhnyh_kadrov=round(float(mert.mean()) * 100, 1), zamerlo_s=round(dl / fps, 2), zamerlo_gde=round(nach / fps, 2), dvizhetsya_kadra=round(float(np.median(dolya)) * 100, 1), lufs=float(lufs[1]) if lufs else None, pik=float(pik[1]) if pik else None)
+             nepodvizhnyh_kadrov=round(float(mert.mean()) * 100, 1), zamerlo_s=round(dl / fps, 2), zamerlo_gde=round(nach / fps, 2), zhizn=round(zhizn, 1), vyalye_plany=vyal, lufs=float(lufs[1]) if lufs else None, pik=float(pik[1]) if pik else None)
     return z, kadry, sklejki, fps
 
 
@@ -39,7 +41,9 @@ def pretenzii(z):
     if abs(z["dlina"] - DLINA) > .4: r.append(f"длина {z['dlina']} с, нужно {DLINA}")
     if z["razmer"][0] < 1920 or z["razmer"][1] < 1080: r.append(f"размер {z['razmer']}, нужно от 1920×1080")
     if not 23.9 <= z["fps"] <= 60.1: r.append(f"частота {z['fps']}")
-    if z["dlinnyy_plan"] > 4.2: r.append(f"план {z['dlinnyy_plan']} с на {z['dlinnyy_plan_s']} с, нужно не длиннее 4,2")
+    if z["dlinnyy_plan"] > 9: r.append(f"план {z['dlinnyy_plan']} с на {z['dlinnyy_plan_s']} с, нужно не длиннее 9")
+    r += [f"план {d} с на {t} с почти стоит: длиннее 4,2 с можно, только если камера открывает новое" for t, d in z["vyalye_plany"]]
+    if z["zhizn"] < 8: r.append(f"от кадра к кадру меняется {z['zhizn']} % картинки, нужно от 8, у образца 10,4. Добавь действие героев, а не дрожь камеры")
     if z["sredniy_plan"] > 2.3: r.append(f"средний план {z['sredniy_plan']} с, нужно до 2,3")
     if z["nepodvizhnyh_kadrov"] > 8: r.append(f"неподвижных кадров {z['nepodvizhnyh_kadrov']} %, нужно до 8")
     if z["zamerlo_s"] > .8: r.append(f"всё замерло на {z['zamerlo_s']} с в {z['zamerlo_gde']} с, нужно до 0,8")
